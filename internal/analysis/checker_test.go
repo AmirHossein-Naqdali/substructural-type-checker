@@ -1,6 +1,8 @@
-package language
+package analysis
 
 import (
+	"TypeSystem/internal/frontend/lexer"
+	"TypeSystem/internal/frontend/parser"
 	"strings"
 	"testing"
 )
@@ -396,8 +398,8 @@ func TestTypeChecker(t *testing.T) {
 
 	for i, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			l := NewLexer(tc.input)
-			p := NewParser(l)
+			l := lexer.NewLexer(tc.input)
+			p := parser.NewParser(l)
 			program := p.ParseProgram()
 			if len(p.Errors()) > 0 {
 				t.Fatalf("%d: Parser failed with errors: %v", i+1, p.Errors())

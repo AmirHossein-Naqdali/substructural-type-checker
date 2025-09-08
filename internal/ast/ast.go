@@ -1,6 +1,7 @@
-package language
+package ast
 
 import (
+	"TypeSystem/internal/types"
 	"fmt"
 	"strings"
 )
@@ -48,7 +49,7 @@ type FunDefStmt struct {
 type Param struct {
 	UsageType UsageType
 	Name      string
-	Type      Type
+	Type      types.Type
 }
 
 type RecordDefStmt struct {
@@ -58,7 +59,7 @@ type RecordDefStmt struct {
 
 type FieldDef struct {
 	Name string
-	Type Type
+	Type types.Type
 }
 
 type ExprStmt struct {

@@ -1,7 +1,9 @@
 package main
 
 import (
-	"TypeSystem/language"
+	"TypeSystem/internal/analysis"
+	"TypeSystem/internal/frontend/lexer"
+	"TypeSystem/internal/frontend/parser"
 	"fmt"
 )
 
@@ -21,9 +23,9 @@ func main() {
 	//fmt.Println("--- Parsing and Type Checking Demo ---")
 	//fmt.Printf("Source Code:\n%s\n", sourceCode)
 
-	l := language.NewLexer(sourceCode)
+	l := lexer.NewLexer(sourceCode)
 
-	p := language.NewParser(l)
+	p := parser.NewParser(l)
 	program := p.ParseProgram()
 	if len(p.Errors()) > 0 {
 		fmt.Println("❌ Parser errors encountered:")
@@ -34,7 +36,7 @@ func main() {
 	}
 	fmt.Println("✅ Parser completed successfully.")
 
-	checker := language.NewTypeChecker()
+	checker := analysis.NewTypeChecker()
 	err := checker.Check(program)
 	if err != nil {
 		fmt.Printf("❌ Type Checker failed: %v\n", err)

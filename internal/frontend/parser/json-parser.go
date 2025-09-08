@@ -1,6 +1,8 @@
-package language
+package parser
 
 import (
+	"TypeSystem/internal/ast"
+	"TypeSystem/internal/types"
 	"encoding/json"
 	"fmt"
 )
@@ -13,13 +15,13 @@ type jsonNode struct {
 }
 
 // NewProgramFromJSON is the entry point for parsing JSON into our AST.
-func NewProgramFromJSON(data []byte) (*Program, error) {
+func NewProgramFromJSON(data []byte) (*ast.Program, error) {
 	var rawStmts []json.RawMessage
 	if err := json.Unmarshal(data, &rawStmts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal top-level statement array: %w", err)
 	}
 
-	prog := &Program{}
+	prog := &ast.Program{}
 	for _, rawStmt := range rawStmts {
 		stmt, err := parseJSONStatement(rawStmt)
 		if err != nil {
@@ -30,7 +32,7 @@ func NewProgramFromJSON(data []byte) (*Program, error) {
 	return prog, nil
 }
 
-func parseJSONStatement(data json.RawMessage) (Statement, error) {
+func parseJSONStatement(data json.RawMessage) (ast.Statement, error) {
 	var node jsonNode
 	if err := json.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("could not determine statement kind: %w", err)
@@ -39,7 +41,7 @@ func parseJSONStatement(data json.RawMessage) (Statement, error) {
 	switch node.Kind {
 	case "VarDeclStmt":
 		var s struct {
-			UsageType UsageType       `json:"usageType"`
+			UsageType ast.UsageType   `json:"usageType"`
 			Name      string          `json:"name"`
 			Value     json.RawMessage `json:"value"`
 		}
@@ -50,7 +52,7 @@ func parseJSONStatement(data json.RawMessage) (Statement, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &VarDeclStmt{UsageType: s.UsageType, Name: s.Name, Value: expr}, nil
+		return &ast.VarDeclStmt{UsageType: s.UsageType, Name: s.Name, Value: expr}, nil
 
 	case "RecordDefStmt":
 		var s struct {
@@ -63,21 +65,21 @@ func parseJSONStatement(data json.RawMessage) (Statement, error) {
 		if err := json.Unmarshal(data, &s); err != nil {
 			return nil, err
 		}
-		fields := make([]FieldDef, len(s.Fields))
+		fields := make([]ast.FieldDef, len(s.Fields))
 		for i, f := range s.Fields {
 			fieldType, err := parseJSONType(f.Type)
 			if err != nil {
 				return nil, err
 			}
-			fields[i] = FieldDef{Name: f.Name, Type: fieldType}
+			fields[i] = ast.FieldDef{Name: f.Name, Type: fieldType}
 		}
-		return &RecordDefStmt{Name: s.Name, Fields: fields}, nil
+		return &ast.RecordDefStmt{Name: s.Name, Fields: fields}, nil
 
 	case "FunDefStmt":
 		var s struct {
 			Name   string `json:"name"`
 			Params []struct {
-				UsageType UsageType       `json:"usageType"`
+				UsageType ast.UsageType   `json:"usageType"`
 				Name      string          `json:"name"`
 				Type      json.RawMessage `json:"type"`
 			} `json:"params"`
@@ -86,19 +88,19 @@ func parseJSONStatement(data json.RawMessage) (Statement, error) {
 		if err := json.Unmarshal(data, &s); err != nil {
 			return nil, err
 		}
-		params := make([]Param, len(s.Params))
+		params := make([]ast.Param, len(s.Params))
 		for i, p := range s.Params {
 			paramType, err := parseJSONType(p.Type)
 			if err != nil {
 				return nil, err
 			}
-			params[i] = Param{UsageType: p.UsageType, Name: p.Name, Type: paramType}
+			params[i] = ast.Param{UsageType: p.UsageType, Name: p.Name, Type: paramType}
 		}
 		body, err := parseJSONExpression(s.Body)
 		if err != nil {
 			return nil, err
 		}
-		return &FunDefStmt{Name: s.Name, Params: params, Body: body}, nil
+		return &ast.FunDefStmt{Name: s.Name, Params: params, Body: body}, nil
 
 	case "ExprStmt":
 		var s struct {
@@ -111,14 +113,14 @@ func parseJSONStatement(data json.RawMessage) (Statement, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ExprStmt{Expression: expr}, nil
+		return &ast.ExprStmt{Expression: expr}, nil
 
 	default:
 		return nil, fmt.Errorf("unknown statement kind in JSON: %s", node.Kind)
 	}
 }
 
-func parseJSONExpression(data json.RawMessage) (Expression, error) {
+func parseJSONExpression(data json.RawMessage) (ast.Expression, error) {
 	var node jsonNode
 	if err := json.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("could not determine expression kind: %w", err)
@@ -132,7 +134,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		return &IntLiteral{Value: e.Value}, nil
+		return &ast.IntLiteral{Value: e.Value}, nil
 
 	case "StringLiteral":
 		var e struct {
@@ -141,7 +143,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		return &StringLiteral{Value: e.Value}, nil
+		return &ast.StringLiteral{Value: e.Value}, nil
 
 	case "BoolLiteral":
 		var e struct {
@@ -150,7 +152,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		return &BoolLiteral{Value: e.Value}, nil
+		return &ast.BoolLiteral{Value: e.Value}, nil
 
 	case "VarExpr":
 		var e struct {
@@ -159,7 +161,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		return &VarExpr{Name: e.Name}, nil
+		return &ast.VarExpr{Name: e.Name}, nil
 
 	case "BinaryExpr":
 		var e struct {
@@ -178,7 +180,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &BinaryExpr{Op: e.Op, LHS: lhs, RHS: rhs}, nil
+		return &ast.BinaryExpr{Op: e.Op, LHS: lhs, RHS: rhs}, nil
 
 	case "UnaryExpr":
 		var e struct {
@@ -192,7 +194,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &UnaryExpr{Op: e.Op, RHS: rhs}, nil
+		return &ast.UnaryExpr{Op: e.Op, RHS: rhs}, nil
 
 	case "CallExpr":
 		var e struct {
@@ -206,7 +208,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		args := make([]Expression, len(e.Arguments))
+		args := make([]ast.Expression, len(e.Arguments))
 		for i, argData := range e.Arguments {
 			arg, err := parseJSONExpression(argData)
 			if err != nil {
@@ -214,7 +216,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 			}
 			args[i] = arg
 		}
-		return &CallExpr{Callee: callee, Arguments: args}, nil
+		return &ast.CallExpr{Callee: callee, Arguments: args}, nil
 
 	case "IfExpr":
 		var e struct {
@@ -237,7 +239,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &IfExpr{Condition: cond, Then: then, Else: els}, nil
+		return &ast.IfExpr{Condition: cond, Then: then, Else: els}, nil
 
 	case "RecordInitExpr":
 		var e struct {
@@ -250,15 +252,15 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		fields := make([]FieldInit, len(e.Fields))
+		fields := make([]ast.FieldInit, len(e.Fields))
 		for i, f := range e.Fields {
 			val, err := parseJSONExpression(f.Value)
 			if err != nil {
 				return nil, err
 			}
-			fields[i] = FieldInit{Name: f.Name, Value: val}
+			fields[i] = ast.FieldInit{Name: f.Name, Value: val}
 		}
-		return &RecordInitExpr{RecordName: e.RecordName, Fields: fields}, nil
+		return &ast.RecordInitExpr{RecordName: e.RecordName, Fields: fields}, nil
 
 	case "FieldAccessExpr":
 		var e struct {
@@ -272,7 +274,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &FieldAccessExpr{Record: rec, Field: e.Field}, nil
+		return &ast.FieldAccessExpr{Record: rec, Field: e.Field}, nil
 
 	case "ListExpr":
 		var e struct {
@@ -281,7 +283,7 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, err
 		}
-		elems := make([]Expression, len(e.Elements))
+		elems := make([]ast.Expression, len(e.Elements))
 		for i, elemData := range e.Elements {
 			elem, err := parseJSONExpression(elemData)
 			if err != nil {
@@ -289,14 +291,14 @@ func parseJSONExpression(data json.RawMessage) (Expression, error) {
 			}
 			elems[i] = elem
 		}
-		return &ListExpr{Elements: elems}, nil
+		return &ast.ListExpr{Elements: elems}, nil
 
 	default:
 		return nil, fmt.Errorf("unknown expression kind in JSON: %s", node.Kind)
 	}
 }
 
-func parseJSONType(data json.RawMessage) (Type, error) {
+func parseJSONType(data json.RawMessage) (types.Type, error) {
 	var node jsonNode
 	if err := json.Unmarshal(data, &node); err != nil {
 		return nil, fmt.Errorf("could not determine type kind: %w", err)
@@ -304,11 +306,11 @@ func parseJSONType(data json.RawMessage) (Type, error) {
 
 	switch node.Kind {
 	case "IntType":
-		return &IntType{}, nil
+		return &types.IntType{}, nil
 	case "StringType":
-		return &StringType{}, nil
+		return &types.StringType{}, nil
 	case "BoolType":
-		return &BoolType{}, nil
+		return &types.BoolType{}, nil
 	case "RecordType":
 		var t struct {
 			Name string `json:"name"`
@@ -316,7 +318,7 @@ func parseJSONType(data json.RawMessage) (Type, error) {
 		if err := json.Unmarshal(data, &t); err != nil {
 			return nil, err
 		}
-		return &RecordType{Name: t.Name}, nil
+		return &types.RecordType{Name: t.Name}, nil
 	case "ListType":
 		var t struct {
 			ElementType json.RawMessage `json:"elementType"`
@@ -328,7 +330,7 @@ func parseJSONType(data json.RawMessage) (Type, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ListType{ElementType: elemType}, nil
+		return &types.ListType{ElementType: elemType}, nil
 	default:
 		return nil, fmt.Errorf("unknown type kind in JSON: %s", node.Kind)
 	}

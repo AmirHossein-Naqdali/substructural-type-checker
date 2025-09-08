@@ -1,24 +1,28 @@
-package language
+package analysis
 
-import "fmt"
+import (
+	"TypeSystem/internal/ast"
+	"TypeSystem/internal/types"
+	"fmt"
+)
 
 // --- Environment for Scope and Symbol Management ---
 
 type VariableInfo struct {
-	Type       Type
-	Usage      UsageType
+	Type       types.Type
+	Usage      ast.UsageType
 	UsageCount int
 }
 
 type FunctionInfo struct {
-	ParamTypes      []Type
-	ReturnType      Type
-	ParamUsageTypes []UsageType
+	ParamTypes      []types.Type
+	ReturnType      types.Type
+	ParamUsageTypes []ast.UsageType
 	ParamNames      []string
 }
 
 type RecordInfo struct {
-	Fields map[string]Type
+	Fields map[string]types.Type
 }
 
 type Environment struct {
@@ -61,7 +65,7 @@ func (e *Environment) Clone() *Environment {
 	return clone
 }
 
-func (e *Environment) DefineVar(name string, vType Type, usage UsageType) error {
+func (e *Environment) DefineVar(name string, vType types.Type, usage ast.UsageType) error {
 	if _, exists := e.vars[name]; exists {
 		return fmt.Errorf("variable '%s' already declared", name)
 	}

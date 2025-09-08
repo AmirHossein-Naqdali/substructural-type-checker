@@ -1,62 +1,66 @@
-package language
+package analysis
 
-import "fmt"
+import (
+	"TypeSystem/internal/ast"
+	"TypeSystem/internal/types"
+	"fmt"
+)
 
 // --- The Type Checker ---
 
 type TypeChecker struct {
 	env           *Environment
-	substitutions map[int]Type // For unifying type variables
+	substitutions map[int]types.Type // For unifying type variables
 	nextTypeVarID int
 }
 
 func NewTypeChecker() *TypeChecker {
 	return &TypeChecker{
 		env:           PushEnvironment(nil), // Global environment
-		substitutions: make(map[int]Type),
+		substitutions: make(map[int]types.Type),
 		nextTypeVarID: 0,
 	}
 }
 
-func (tc *TypeChecker) newTypeVariable() *TypeVariable {
-	tv := &TypeVariable{ID: tc.nextTypeVarID}
+func (tc *TypeChecker) newTypeVariable() *types.TypeVariable {
+	tv := &types.TypeVariable{ID: tc.nextTypeVarID}
 	tc.nextTypeVarID++
 	return tv
 }
 
 // applySubs recursively applies substitutions to a type until it's no longer a type variable.
-func (tc *TypeChecker) applySubs(t Type) Type {
+func (tc *TypeChecker) applySubs(t types.Type) types.Type {
 	switch tt := t.(type) {
-	case *TypeVariable:
+	case *types.TypeVariable:
 		if sub, ok := tc.substitutions[tt.ID]; ok {
 			return tc.applySubs(sub) // Apply further substitutions
 		}
-	case *ListType:
+	case *types.ListType:
 		tt.ElementType = tc.applySubs(tt.ElementType)
 	}
 	return t
 }
 
-func typesEqual(t1, t2 Type) bool {
+func typesEqual(t1, t2 types.Type) bool {
 	// A simple structural equality check for resolved types.
 	return t1.String() == t2.String()
 }
 
 // unify attempts to make two types equal, creating substitutions if necessary.
-func (tc *TypeChecker) unify(t1, t2 Type) error {
+func (tc *TypeChecker) unify(t1, t2 types.Type) error {
 	t1 = tc.applySubs(t1)
 	t2 = tc.applySubs(t2)
 
-	if tv, ok := t1.(*TypeVariable); ok {
+	if tv, ok := t1.(*types.TypeVariable); ok {
 		return tc.unifyVar(tv, t2)
 	}
-	if tv, ok := t2.(*TypeVariable); ok {
+	if tv, ok := t2.(*types.TypeVariable); ok {
 		return tc.unifyVar(tv, t1)
 	}
 
 	switch tt1 := t1.(type) {
-	case *ListType:
-		if tt2, ok := t2.(*ListType); ok {
+	case *types.ListType:
+		if tt2, ok := t2.(*types.ListType); ok {
 			return tc.unify(tt1.ElementType, tt2.ElementType)
 		}
 	}
@@ -70,8 +74,8 @@ func (tc *TypeChecker) unify(t1, t2 Type) error {
 	return nil
 }
 
-func (tc *TypeChecker) unifyVar(tv *TypeVariable, t Type) error {
-	if tv2, ok := t.(*TypeVariable); ok && tv.ID == tv2.ID {
+func (tc *TypeChecker) unifyVar(tv *types.TypeVariable, t types.Type) error {
+	if tv2, ok := t.(*types.TypeVariable); ok && tv.ID == tv2.ID {
 		return nil // Unifying a variable with itself
 	}
 	// Occurs check: prevent infinite types like t1 = list<t1>
@@ -82,12 +86,12 @@ func (tc *TypeChecker) unifyVar(tv *TypeVariable, t Type) error {
 	return nil
 }
 
-func (tc *TypeChecker) occurs(id int, t Type) bool {
+func (tc *TypeChecker) occurs(id int, t types.Type) bool {
 	t = tc.applySubs(t)
 	switch tt := t.(type) {
-	case *TypeVariable:
+	case *types.TypeVariable:
 		return tt.ID == id
-	case *ListType:
+	case *types.ListType:
 		return tc.occurs(id, tt.ElementType)
 	default:
 		return false
@@ -95,7 +99,7 @@ func (tc *TypeChecker) occurs(id int, t Type) bool {
 }
 
 // Check is the main entry point for type checking a program.
-func (tc *TypeChecker) Check(prog *Program) error {
+func (tc *TypeChecker) Check(prog *ast.Program) error {
 	// 1. Pre-pass: Collect all hoisted definitions (functions and records)
 	if err := tc.prePass(prog.Statements); err != nil {
 		return err
@@ -116,14 +120,14 @@ func (tc *TypeChecker) Check(prog *Program) error {
 	return nil
 }
 
-func (tc *TypeChecker) prePass(stmts []Statement) error {
+func (tc *TypeChecker) prePass(stmts []ast.Statement) error {
 	for _, stmt := range stmts {
 		switch s := stmt.(type) {
-		case *RecordDefStmt:
+		case *ast.RecordDefStmt:
 			if err := tc.env.DefineRecord(s.Name, &RecordInfo{}); err != nil {
 				return err
 			}
-		case *FunDefStmt:
+		case *ast.FunDefStmt:
 			if err := tc.env.DefineFunc(s.Name, &FunctionInfo{}); err != nil {
 				return err
 			}
@@ -132,8 +136,8 @@ func (tc *TypeChecker) prePass(stmts []Statement) error {
 
 	for _, stmt := range stmts {
 		switch s := stmt.(type) {
-		case *RecordDefStmt:
-			fields := make(map[string]Type)
+		case *ast.RecordDefStmt:
+			fields := make(map[string]types.Type)
 			for _, f := range s.Fields {
 				if _, ok := fields[f.Name]; ok {
 					return fmt.Errorf("duplicate field '%s' in record '%s'", f.Name, s.Name)
@@ -148,9 +152,9 @@ func (tc *TypeChecker) prePass(stmts []Statement) error {
 			}
 			tc.env.UpdateRecord(s.Name, &RecordInfo{Fields: fields})
 
-		case *FunDefStmt:
-			paramTypes := make([]Type, len(s.Params))
-			paramUsageTypes := make([]UsageType, len(s.Params))
+		case *ast.FunDefStmt:
+			paramTypes := make([]types.Type, len(s.Params))
+			paramUsageTypes := make([]ast.UsageType, len(s.Params))
 			paramNames := make([]string, len(s.Params))
 			for i, p := range s.Params {
 				resolvedType, err := tc.resolveType(p.Type, s.Name)
@@ -240,18 +244,18 @@ func (tc *TypeChecker) prePass(stmts []Statement) error {
 }
 
 // resolveType checks if a type from the AST is valid and defined.
-func (tc *TypeChecker) resolveType(t Type, contextName string) (Type, error) {
+func (tc *TypeChecker) resolveType(t types.Type, contextName string) (types.Type, error) {
 	switch t := t.(type) {
-	case *IntType, *StringType, *BoolType:
+	case *types.IntType, *types.StringType, *types.BoolType:
 		return t, nil // Primitives are always valid.
-	case *ListType:
+	case *types.ListType:
 		// A list is valid if its element type is valid.
 		resolvedElem, err := tc.resolveType(t.ElementType, contextName)
 		if err != nil {
 			return nil, err
 		}
-		return &ListType{ElementType: resolvedElem}, nil
-	case *RecordType:
+		return &types.ListType{ElementType: resolvedElem}, nil
+	case *types.RecordType:
 		// A record type is valid if its name is a defined record.
 		if _, ok := tc.env.LookupRecord(t.Name); !ok {
 			//if !ok { // Check if it's just a placeholder from stage 1
@@ -263,9 +267,9 @@ func (tc *TypeChecker) resolveType(t Type, contextName string) (Type, error) {
 	return nil, fmt.Errorf("internal: unknown type '%T' encountered during resolution", t)
 }
 
-func (tc *TypeChecker) checkStatement(stmt Statement) error {
+func (tc *TypeChecker) checkStatement(stmt ast.Statement) error {
 	switch s := stmt.(type) {
-	case *VarDeclStmt:
+	case *ast.VarDeclStmt:
 		valType, err := tc.inferExpression(s.Value)
 		if err != nil {
 			return err
@@ -275,11 +279,11 @@ func (tc *TypeChecker) checkStatement(stmt Statement) error {
 		}
 		return nil
 
-	case *ExprStmt:
+	case *ast.ExprStmt:
 		_, err := tc.inferExpression(s.Expression)
 		return err
 
-	case *FunDefStmt:
+	case *ast.FunDefStmt:
 		funcInfo, _ := tc.env.LookupFunc(s.Name)
 		//t := tc.env
 		//for {
@@ -346,21 +350,21 @@ func (tc *TypeChecker) checkStatement(stmt Statement) error {
 		//println()
 		return nil
 
-	case *RecordDefStmt:
+	case *ast.RecordDefStmt:
 		return nil // Already processed in pre-pass
 	}
 	return fmt.Errorf("unhandled statement type: %T", stmt)
 }
 
-func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
+func (tc *TypeChecker) inferExpression(expr ast.Expression) (types.Type, error) {
 	switch e := expr.(type) {
-	case *IntLiteral:
-		return &IntType{}, nil
-	case *StringLiteral:
-		return &StringType{}, nil
-	case *BoolLiteral:
-		return &BoolType{}, nil
-	case *VarExpr:
+	case *ast.IntLiteral:
+		return &types.IntType{}, nil
+	case *ast.StringLiteral:
+		return &types.StringType{}, nil
+	case *ast.BoolLiteral:
+		return &types.BoolType{}, nil
+	case *ast.VarExpr:
 		//fmt.Printf("env: %p, expression:%s\n", tc.env, e.Name)
 		if vInfo, ok := tc.env.LookupVar(e.Name); ok {
 			//fmt.Println(tc.env)
@@ -368,7 +372,7 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 			//fmt.Printf("%p\n", vInfo)
 			//vInfo.UsageCount = 3
 			//fmt.Printf("%s: %d\n", e.Name, vInfo.UsageCount)
-			if vInfo.Usage == UsageAffine && vInfo.UsageCount > 1 {
+			if vInfo.Usage == ast.UsageAffine && vInfo.UsageCount > 1 {
 				return nil, fmt.Errorf("usage error: affine variable '%s' used more than once", e.Name)
 			}
 			//fmt.Println(tc.env)
@@ -380,7 +384,7 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 		}
 		return nil, fmt.Errorf("undefined variable '%s'", e.Name)
 
-	case *BinaryExpr:
+	case *ast.BinaryExpr:
 		//fmt.Printf("env3: %p\n", tc.env)
 		lhsType, err := tc.inferExpression(e.LHS)
 		if err != nil {
@@ -396,25 +400,25 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 
 		finalType := tc.applySubs(lhsType)
 		switch finalType.(type) {
-		case *IntType, *StringType, *BoolType, *ListType, *RecordType:
+		case *types.IntType, *types.StringType, *types.BoolType, *types.ListType, *types.RecordType:
 			return finalType, nil
 		default:
 			return nil, fmt.Errorf("operator '+' not defined for type %s", finalType)
 		}
 
-	case *UnaryExpr:
+	case *ast.UnaryExpr:
 		rhsType, err := tc.inferExpression(e.RHS)
 		if err != nil {
 			return nil, err
 		}
-		if err := tc.unify(&BoolType{}, rhsType); err != nil {
+		if err := tc.unify(&types.BoolType{}, rhsType); err != nil {
 			//if err := tc.unify(rhsType, &BoolType{}); err != nil {
 			return nil, fmt.Errorf("operator '!': %w", err)
 		}
-		return &BoolType{}, nil
+		return &types.BoolType{}, nil
 
-	case *CallExpr:
-		calleeName, ok := e.Callee.(*VarExpr)
+	case *ast.CallExpr:
+		calleeName, ok := e.Callee.(*ast.VarExpr)
 		if !ok {
 			return nil, fmt.Errorf("can only call named functions")
 		}
@@ -438,12 +442,12 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 		}
 		return tc.applySubs(funcInfo.ReturnType), nil
 
-	case *IfExpr:
+	case *ast.IfExpr:
 		condType, err := tc.inferExpression(e.Condition)
 		if err != nil {
 			return nil, err
 		}
-		if err := tc.unify(&BoolType{}, condType); err != nil {
+		if err := tc.unify(&types.BoolType{}, condType); err != nil {
 			//if err := tc.unify(condType, &BoolType{}); err != nil {
 			return nil, fmt.Errorf("if condition must be boolean, but got %s", condType)
 		}
@@ -472,7 +476,7 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 		}
 		return tc.applySubs(thenType), nil
 
-	case *RecordInitExpr:
+	case *ast.RecordInitExpr:
 		recInfo, ok := tc.env.LookupRecord(e.RecordName)
 		if !ok {
 			return nil, fmt.Errorf("undefined record type '%s'", e.RecordName)
@@ -496,14 +500,14 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 		if len(providedFields) != len(recInfo.Fields) {
 			return nil, fmt.Errorf("missing fields in initialization of record '%s'", e.RecordName)
 		}
-		return &RecordType{Name: e.RecordName}, nil
+		return &types.RecordType{Name: e.RecordName}, nil
 
-	case *FieldAccessExpr:
+	case *ast.FieldAccessExpr:
 		recType, err := tc.inferExpression(e.Record)
 		if err != nil {
 			return nil, err
 		}
-		recTypeConcrete, ok := tc.applySubs(recType).(*RecordType)
+		recTypeConcrete, ok := tc.applySubs(recType).(*types.RecordType)
 		if !ok {
 			return nil, fmt.Errorf("cannot access field '%s' on non-record type %s", e.Field, recType)
 		}
@@ -514,7 +518,7 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 		}
 		return fieldType, nil
 
-	case *ListExpr:
+	case *ast.ListExpr:
 		if len(e.Elements) == 0 {
 			return tc.newTypeVariable(), nil
 		}
@@ -532,7 +536,7 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 			}
 		}
 		//fmt.Printf("env2: %p\n", tc.env)
-		return &ListType{ElementType: tc.applySubs(firstElemType)}, nil
+		return &types.ListType{ElementType: tc.applySubs(firstElemType)}, nil
 	}
 
 	return nil, fmt.Errorf("unhandled expression type: %T", expr)
@@ -540,10 +544,10 @@ func (tc *TypeChecker) inferExpression(expr Expression) (Type, error) {
 
 func (tc *TypeChecker) validateUsage(env *Environment) error {
 	for name, vInfo := range env.vars {
-		if vInfo.Usage == UsageRelevant && vInfo.UsageCount == 0 {
+		if vInfo.Usage == ast.UsageRelevant && vInfo.UsageCount == 0 {
 			return fmt.Errorf("usage error: relevant variable '%s' was never used", name)
 		}
-		if vInfo.Usage == UsageAffine && vInfo.UsageCount > 1 {
+		if vInfo.Usage == ast.UsageAffine && vInfo.UsageCount > 1 {
 			return fmt.Errorf("usage error: affine variable '%s' used more than once", name)
 		}
 	}
@@ -558,7 +562,7 @@ func (tc *TypeChecker) mergeAndValidateBranchUsage(thenEnv, elseEnv *Environment
 		thenUsageDelta := thenVInfo.UsageCount - vInfo.UsageCount
 		elseUsageDelta := elseVInfo.UsageCount - vInfo.UsageCount
 
-		if vInfo.Usage == UsageAffine {
+		if vInfo.Usage == ast.UsageAffine {
 			if (thenUsageDelta > 0 && elseUsageDelta == 0) || (elseUsageDelta > 0 && thenUsageDelta == 0) {
 				return fmt.Errorf("usage error: affine variable '%s' must be used in both branches of an if/else expression, or neither", name)
 			}
