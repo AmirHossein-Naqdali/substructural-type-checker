@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// --- Core Language Data Types (AST) ---
-
 // UsageType represents 'affine' or 'relevant' variable constraints.
 type UsageType string
 
@@ -16,15 +14,14 @@ const (
 	UsageRelevant UsageType = "relevant"
 )
 
-// Statement Interfaces for AST nodes
 type Statement interface {
 	isStatement()
-	String() string // CORRECTED: Added 'string' return type
+	String() string
 }
 
 type Expression interface {
 	isExpression()
-	String() string // CORRECTED: Added 'string' return type
+	String() string
 }
 
 // Program is the root of the AST.
@@ -32,7 +29,7 @@ type Program struct {
 	Statements []Statement
 }
 
-// --- Statement Nodes ---
+// -Statement Nodes
 
 type VarDeclStmt struct {
 	UsageType UsageType
@@ -71,7 +68,7 @@ func (f *FunDefStmt) isStatement()    {}
 func (r *RecordDefStmt) isStatement() {}
 func (e *ExprStmt) isStatement()      {}
 
-// --- Expression Nodes ---
+// -Expression Nodes
 
 type IntLiteral struct{ Value int64 }
 type StringLiteral struct{ Value string }
@@ -79,13 +76,13 @@ type BoolLiteral struct{ Value bool }
 type VarExpr struct{ Name string }
 
 type BinaryExpr struct {
-	Op  string // e.g., "+"
+	Op  string
 	LHS Expression
 	RHS Expression
 }
 
 type UnaryExpr struct {
-	Op  string // e.g., "!"
+	Op  string
 	RHS Expression
 }
 

@@ -14,18 +14,15 @@ const (
 	ILLEGAL = "ILLEGAL"
 	EOF     = "EOF"
 
-	// Identifiers + literals
 	IDENT  = "IDENT"
 	INT    = "INT"
 	STRING = "STRING"
 
-	// Operators
 	ASSIGN = "="
 	PLUS   = "+"
 	BANG   = "!"
 	DOT    = "."
 
-	// Delimiters
 	COMMA    = ","
 	COLON    = ":"
 	LPAREN   = "("
@@ -34,10 +31,7 @@ const (
 	RBRACE   = "}"
 	LBRACKET = "["
 	RBRACKET = "]"
-	LANGLE   = "<"
-	RANGLE   = ">"
 
-	// Keywords
 	FUNCTION = "FUNCTION"
 	RECORD   = "RECORD"
 	AFFINE   = "AFFINE"
@@ -114,10 +108,6 @@ func (l *Lexer) NextToken() Token {
 		tok = newToken(LBRACKET, l.ch, l.line)
 	case ']':
 		tok = newToken(RBRACKET, l.ch, l.line)
-	case '<':
-		tok = newToken(LANGLE, l.ch, l.line)
-	case '>':
-		tok = newToken(RANGLE, l.ch, l.line)
 	case '"':
 		tok.Type = STRING
 		tok.Literal = l.readString()

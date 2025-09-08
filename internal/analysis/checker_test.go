@@ -18,10 +18,10 @@ func TestTypeChecker(t *testing.T) {
 		{
 			name: "Valid: Records and Function Calls",
 			input: `
-				record Point { x: int, y: int }
-				fun add(relevant a: int, relevant b: int) = a + b
-				affine p = Point { x = 1, y = add(2, 3) }
-				affine result = p.x
+					record Point { x: int, y: int }
+					fun add(relevant a: int, relevant b: int) = a + b
+					affine p = Point { x = 1, y = add(2, 3) }
+					affine result = p.x
 			`,
 			expectSuccess: true,
 		},
@@ -109,8 +109,32 @@ func TestTypeChecker(t *testing.T) {
     		`,
 			expectSuccess: true,
 		},
+		{
+			name: "Valid: Complex Nesting, Shadowing, and Usage",
+			input: `
+					record Player { name: string, level: int, is_active: boolean }
+					relevant global_mod = 10
+					fun process_player(relevant p: Player, affine extra_bonus: int) =
+						if p.is_active then
+							if !false then
+								p.level + 10 + p.level + extra_bonus
+							else
+								p.level + 5 + p.level + extra_bonus
+						else
+							50 + extra_bonus
+	
+					affine main_player = Player { name = "Zelda", level = 60, is_active = true }
+					relevant score = process_player(main_player, 100)
+					if true + false then
+						score + global_mod
+					else
+						score
+					global_mod
+			`,
+			expectSuccess: true,
+		},
 
-		// --- 2. Affine Usage Errors ---
+		// --- 2. Affine and Relevant Usage ---
 		{
 			name: "Error: Affine Variable Used Twice",
 			input: `
@@ -139,8 +163,6 @@ func TestTypeChecker(t *testing.T) {
 			expectSuccess: false,
 			expectedError: "affine variable 'p' used more than once",
 		},
-
-		// --- 3. Relevant Usage Errors ---
 		{
 			name: "Error: Relevant Variable Never Used",
 			input: `
@@ -158,7 +180,7 @@ func TestTypeChecker(t *testing.T) {
 			expectedError: "relevant variable 'p' was never used",
 		},
 
-		// --- 4. Type Mismatch Errors ---
+		// --- 3. Type Mismatch ---
 		{
 			name: "Error: Binary Expression Type Mismatch",
 			input: `
@@ -186,7 +208,7 @@ func TestTypeChecker(t *testing.T) {
 		{
 			name: "Error: If Branches Mismatched Types",
 			input: `
-				affine x = if true then 10 else "hello"
+					affine x = if true then 10 else "hello"
 			`,
 			expectSuccess: false,
 			expectedError: "if branches have mismatched types",
@@ -194,8 +216,8 @@ func TestTypeChecker(t *testing.T) {
 		{
 			name: "Error: Incorrect Function Argument Type",
 			input: `
-				fun requires_int(relevant p: int) = p
-				affine x = requires_int("hello")
+					fun requires_int(relevant p: int) = p
+					affine x = requires_int("hello")
 			`,
 			expectSuccess: false,
 			expectedError: "argument 1: type mismatch: expected int but got string",
@@ -203,8 +225,8 @@ func TestTypeChecker(t *testing.T) {
 		{
 			name: "Error: Record Field Type Mismatch",
 			input: `
-				record Point { x: int, y: int }
-				affine p = Point { x = 1, y = "wrong" }
+					record Point { x: int, y: int }
+					affine p = Point { x = 1, y = "wrong" }
 			`,
 			expectSuccess: false,
 			expectedError: "type mismatch: expected int but got string",
@@ -217,112 +239,6 @@ func TestTypeChecker(t *testing.T) {
 			expectSuccess: false,
 			expectedError: "type mismatch: expected int but got string",
 		},
-
-		// --- 5. Definition and Scope Errors ---
-		{
-			name: "Error: Undefined Variable",
-			input: `
-					affine x = y
-			`,
-			expectSuccess: false,
-			expectedError: "undefined variable 'y'",
-		},
-		{
-			name: "Error: Accessing Field on Non-Record",
-			input: `
-				affine x = 10
-				affine y = x.field
-			`,
-			expectSuccess: false,
-			expectedError: "cannot access field 'field' on non-record type int",
-		},
-		// --- 6. If-Then-Else Usage Rules ---
-		{
-			name: "Valid: Affine Used in Both Branches",
-			input: `
-				affine x = 10
-				affine cond = true
-				affine y = if cond then x + 1 else x + 2
-			`,
-			expectSuccess: true,
-		},
-		{
-			name: "Error: Affine Used in Then but Not Else",
-			input: `
-				affine x = 10
-				affine cond = true
-				affine y = if cond then x + 1 else 2
-			`,
-			expectSuccess: false,
-			expectedError: "affine variable 'x' must be used in both branches of an if/else expression, or neither",
-		},
-		{
-			name: "Error: Affine Used Outside and Inside If",
-			input: `
-				affine x = 10
-				affine cond = true
-				affine y = x
-				affine z = if cond then y + 1 else y + 2
-				affine a = y
-			`,
-			expectSuccess: false,
-			expectedError: "affine variable 'y' used more than once",
-		},
-		{
-			name: "Valid: Relevant Used in Both Branches Only",
-			input: `
-				relevant x = 10
-				affine cond = true
-				affine y = if cond then x + 1 else x + 2
-			`,
-			expectSuccess: true,
-		},
-		{
-			name: "Valid: Relevant Used Outside Only",
-			input: `
-				relevant x = 10
-				affine cond = true
-				affine y = if cond then 1 else 2
-				affine z = x
-			`,
-			expectSuccess: true,
-		},
-		{
-			name: "Error: Relevant Used in Then but Not Else",
-			input: `
-				relevant x = 10
-				affine cond = true
-				affine y = if cond then x + 1 else 2
-			`,
-			expectSuccess: false,
-			expectedError: "relevant variable 'x' was never used",
-		},
-		// --- 7. Complex Valid Scenarios ---
-		{
-			name: "Valid: Complex Nesting, Shadowing, and Usage",
-			input: `
-				record Player { name: string, level: int, is_active: boolean }
-				relevant global_mod = 10
-				fun process_player(relevant p: Player, affine extra_bonus: int) =
-					if p.is_active then
-						if !false then
-							p.level + 10 + p.level + extra_bonus
-						else
-							p.level + 5 + p.level + extra_bonus
-					else
-						50 + extra_bonus
-
-				affine main_player = Player { name = "Zelda", level = 60, is_active = true }
-				relevant score = process_player(main_player, 100)
-				if true + false then
-					score + global_mod
-				else
-					score
-				global_mod
-			`,
-			expectSuccess: true,
-		},
-		// --- 8. Semantic and Declaration Rules ---
 		{
 			name: "Error: Invalid Record Addition",
 			input: `
@@ -335,6 +251,34 @@ func TestTypeChecker(t *testing.T) {
 			expectSuccess: false,
 			expectedError: "type mismatch: expected Point but got Line",
 		},
+
+		// --- 4. Definition and Scope ---
+		{
+			name: "Error: Undefined Variable",
+			input: `
+					affine x = y
+			`,
+			expectSuccess: false,
+			expectedError: "undefined variable 'y'",
+		},
+		{
+			name: "Error: Accessing Field on Non-Record",
+			input: `
+					affine x = 10
+					affine y = x.field
+			`,
+			expectSuccess: false,
+			expectedError: "cannot access field 'field' on non-record type int",
+		},
+		{
+			name: "Error: Global Variable Usage in a Function",
+			input: `
+					relevant x = 3
+					fun a (affine a: int, affine b: boolean) = x
+			`,
+			expectSuccess: false,
+			expectedError: "undefined variable 'x'",
+		},
 		{
 			name: "Valid: Hoisting",
 			input: `
@@ -343,14 +287,6 @@ func TestTypeChecker(t *testing.T) {
 					fun calculate_area(relevant p: Point) = p.x + p.y
 			`,
 			expectSuccess: true,
-		},
-		{
-			name: "Error: If-Else with Different Branch Types",
-			input: `
-					affine result = if true then 100 else "not a number"
-			`,
-			expectSuccess: false,
-			expectedError: "if branches have mismatched types",
 		},
 		{
 			name: "Error: Variable Redeclaration in Same Scope",
@@ -393,6 +329,76 @@ func TestTypeChecker(t *testing.T) {
 					fun a (affine a: int, affine b: boolean) = 2
 			`,
 			expectSuccess: true,
+		},
+
+		// --- 5. If-Then-Else Usage Rules ---
+		{
+			name: "Valid: Affine Used in Both Branches",
+			input: `
+					affine x = 10
+					affine cond = true
+					affine y = if cond then x + 1 else x + 2
+			`,
+			expectSuccess: true,
+		},
+		{
+			name: "Error: Affine Used in Then but Not Else",
+			input: `
+					affine x = 10
+					affine cond = true
+					affine y = if cond then x + 1 else 2
+			`,
+			expectSuccess: false,
+			expectedError: "affine variable 'x' must be used in both branches of an if/else expression, or neither",
+		},
+		{
+			name: "Error: Affine Used Outside and Inside If",
+			input: `
+					affine x = 10
+					affine cond = true
+					affine y = x
+					affine z = if cond then y + 1 else y + 2
+					affine a = y
+			`,
+			expectSuccess: false,
+			expectedError: "affine variable 'y' used more than once",
+		},
+		{
+			name: "Valid: Relevant Used in Both Branches Only",
+			input: `
+					relevant x = 10
+					affine cond = true
+					affine y = if cond then x + 1 else x + 2
+			`,
+			expectSuccess: true,
+		},
+		{
+			name: "Valid: Relevant Used Outside Only",
+			input: `
+					relevant x = 10
+					affine cond = true
+					affine y = if cond then 1 else 2
+					affine z = x
+			`,
+			expectSuccess: true,
+		},
+		{
+			name: "Error: Relevant Used in Then but Not Else",
+			input: `
+					relevant x = 10
+					affine cond = true
+					affine y = if cond then x + 1 else 2
+			`,
+			expectSuccess: false,
+			expectedError: "relevant variable 'x' was never used",
+		},
+		{
+			name: "Error: If-Else with Different Branch Types",
+			input: `
+					affine result = if true then 100 else "not a number"
+			`,
+			expectSuccess: false,
+			expectedError: "if branches have mismatched types",
 		},
 	}
 

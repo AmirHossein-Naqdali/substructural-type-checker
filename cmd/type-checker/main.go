@@ -28,19 +28,19 @@ func main() {
 	p := parser.NewParser(l)
 	program := p.ParseProgram()
 	if len(p.Errors()) > 0 {
-		fmt.Println("❌ Parser errors encountered:")
+		fmt.Println("Parser errors encountered:")
 		for _, msg := range p.Errors() {
 			fmt.Println("\t" + msg)
 		}
 		return
 	}
-	fmt.Println("✅ Parser completed successfully.")
+	fmt.Println("Parser completed successfully.")
 
 	checker := analysis.NewTypeChecker()
 	err := checker.Check(program)
 	if err != nil {
-		fmt.Printf("❌ Type Checker failed: %v\n", err)
+		fmt.Printf("Type Checker failed: %v\n", err)
 		return
 	}
-	fmt.Println("✅ Type Checker completed successfully. Program is valid!")
+	fmt.Println("Type Checker completed successfully. Program is valid!")
 }

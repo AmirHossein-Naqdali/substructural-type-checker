@@ -7,8 +7,6 @@ import (
 	"fmt"
 )
 
-// --- JSON Parsing ---
-
 // jsonNode is a helper to determine the 'kind' of an AST node from JSON.
 type jsonNode struct {
 	Kind string `json:"kind"`
@@ -20,7 +18,6 @@ func NewProgramFromJSON(data []byte) (*ast.Program, error) {
 	if err := json.Unmarshal(data, &rawStmts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal top-level statement array: %w", err)
 	}
-
 	prog := &ast.Program{}
 	for _, rawStmt := range rawStmts {
 		stmt, err := parseJSONStatement(rawStmt)
@@ -307,10 +304,13 @@ func parseJSONType(data json.RawMessage) (types.Type, error) {
 	switch node.Kind {
 	case "IntType":
 		return &types.IntType{}, nil
+
 	case "StringType":
 		return &types.StringType{}, nil
+
 	case "BoolType":
 		return &types.BoolType{}, nil
+
 	case "RecordType":
 		var t struct {
 			Name string `json:"name"`
@@ -319,6 +319,7 @@ func parseJSONType(data json.RawMessage) (types.Type, error) {
 			return nil, err
 		}
 		return &types.RecordType{Name: t.Name}, nil
+
 	case "ListType":
 		var t struct {
 			ElementType json.RawMessage `json:"elementType"`
@@ -331,6 +332,7 @@ func parseJSONType(data json.RawMessage) (types.Type, error) {
 			return nil, err
 		}
 		return &types.ListType{ElementType: elemType}, nil
+		
 	default:
 		return nil, fmt.Errorf("unknown type kind in JSON: %s", node.Kind)
 	}

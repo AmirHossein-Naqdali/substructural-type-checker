@@ -12,10 +12,10 @@ import (
 const (
 	_ int = iota
 	LOWEST
-	SUM    // +
-	PREFIX // !x
-	CALL   // myFunction(X)
-	ACCESS // object.field
+	SUM
+	PREFIX
+	CALL
+	ACCESS
 )
 
 var precedences = map[lexer.TokenType]int{
@@ -24,19 +24,16 @@ var precedences = map[lexer.TokenType]int{
 	lexer.DOT:    ACCESS,
 }
 
-// Parser function types
 type (
 	prefixParseFn func() ast.Expression
 	infixParseFn  func(ast.Expression) ast.Expression
 )
 
 type Parser struct {
-	l      *lexer.Lexer
-	errors []string
-
-	curToken  lexer.Token
-	peekToken lexer.Token
-
+	l              *lexer.Lexer
+	errors         []string
+	curToken       lexer.Token
+	peekToken      lexer.Token
 	prefixParseFns map[lexer.TokenType]prefixParseFn
 	infixParseFns  map[lexer.TokenType]infixParseFn
 }
@@ -245,15 +242,6 @@ func (p *Parser) parseRecordFields() []ast.FieldDef {
 
 func (p *Parser) parseType() types.Type {
 	lit := p.curToken.Literal
-	if p.peekTokenIs(lexer.LANGLE) { // list<...>
-		p.nextToken()
-		p.nextToken()
-		elemType := p.parseType()
-		if !p.expectPeek(lexer.RANGLE) {
-			return nil
-		}
-		return &types.ListType{ElementType: elemType}
-	}
 
 	switch lit {
 	case "int":
@@ -262,7 +250,7 @@ func (p *Parser) parseType() types.Type {
 		return &types.StringType{}
 	case "boolean":
 		return &types.BoolType{}
-	default: // Record type
+	default:
 		return &types.RecordType{Name: lit}
 	}
 }

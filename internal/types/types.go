@@ -2,8 +2,6 @@ package types
 
 import "fmt"
 
-// --- Type System Representations ---
-
 type Type interface {
 	isType()
 	String() string
@@ -25,8 +23,7 @@ func (t *RecordType) isType()   {}
 func (t *ListType) isType()     {}
 func (t *TypeVariable) isType() {}
 
-// --- String representations for pretty printing ---
-
+// -String representations for pretty printing and equality checking
 func (t *IntType) String() string      { return "int" }
 func (t *StringType) String() string   { return "string" }
 func (t *BoolType) String() string     { return "boolean" }

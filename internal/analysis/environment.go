@@ -6,8 +6,6 @@ import (
 	"fmt"
 )
 
-// --- Environment for Scope and Symbol Management ---
-
 type VariableInfo struct {
 	Type       types.Type
 	Usage      ast.UsageType
@@ -54,7 +52,6 @@ func (e *Environment) Clone() *Environment {
 	for k, v := range e.funcs {
 		clone.funcs[k] = v
 	}
-	// Deep copy variable info to track usage counts independently
 	for k, v := range e.vars {
 		clone.vars[k] = &VariableInfo{
 			Type:       v.Type,
@@ -90,10 +87,8 @@ func (e *Environment) DefineRecord(name string, info *RecordInfo) error {
 }
 
 func (e *Environment) LookupVar(name string) (*VariableInfo, bool) {
-	for env := e; env != nil; env = env.parent {
-		if v, ok := env.vars[name]; ok {
-			return v, true
-		}
+	if v, ok := e.vars[name]; ok {
+		return v, true
 	}
 	return nil, false
 }
